@@ -1,0 +1,52 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: ministore-db
+    environment:
+      POSTGRES_USER: ministore
+      POSTGRES_PASSWORD: ministore123
+      POSTGRES_DB: ministore
+    ports:
+      - "5432:5432"
+    volumes:
+      - ./database/schema.sql:/docker-entrypoint-initdb.d/schema.sql
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ministore -d ministore"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+  backend:
+    image: golang:1.23-alpine
+    container_name: ministore-backend
+    working_dir: /app
+    volumes:
+      - ./backend:/app
+    command: sh -c "go mod tidy && go run main.go"
+    ports:
+      - "8080:8080"
+    environment:
+      PORT: "8080"
+      DATABASE_URL: postgres://ministore:ministore123@db:5432/ministore?sslmode=disable
+      ALLOWED_ORIGIN: http://localhost:5173
+    depends_on:
+      db:
+        condition: service_healthy
+
+  frontend:
+    image: node:20-alpine
+    container_name: ministore-frontend
+    working_dir: /app
+    volumes:
+      - ./frontend:/app
+    command: sh -c "npm install && npm run dev -- --host 0.0.0.0"
+    ports:
+      - "5173:5173"
+    environment:
+      VITE_API_URL: http://localhost:8080
+    depends_on:
+      - backend
+
+volumes:
+  pgdata:
